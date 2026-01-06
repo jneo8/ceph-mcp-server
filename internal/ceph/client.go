@@ -53,16 +53,10 @@ func NewClient(cfg *config.CephConfig) Client {
 func (c *client) Connect(ctx context.Context) error {
 	log.Info().Msg("Connecting to Ceph cluster...")
 
-	// Create a new connection
-	conn, err := rados.NewConn()
+	// Create a new connection with client ID
+	conn, err := rados.NewConnWithUser(c.cfg.ClientID)
 	if err != nil {
 		return fmt.Errorf("creating RADOS connection: %w", err)
-	}
-
-	// Set client ID (defaults to "admin")
-	if err := conn.SetConfigOption("client_name", fmt.Sprintf("client.%s", c.cfg.ClientID)); err != nil {
-		conn.Shutdown()
-		return fmt.Errorf("setting client ID: %w", err)
 	}
 
 	// Set monitor addresses
@@ -77,8 +71,7 @@ func (c *client) Connect(ctx context.Context) error {
 
 	// Set authentication key if provided
 	if c.cfg.Key != "" {
-		keyring := fmt.Sprintf("[client.%s]\nkey = %s\n", c.cfg.ClientID, c.cfg.Key)
-		if err := conn.SetConfigOption("keyring", keyring); err != nil {
+		if err := conn.SetConfigOption("key", c.cfg.Key); err != nil {
 			conn.Shutdown()
 			return fmt.Errorf("setting authentication key: %w", err)
 		}
