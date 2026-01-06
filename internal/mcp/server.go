@@ -17,6 +17,7 @@ type Server struct {
 	cephClient ceph.Client
 	mcpServer  *server.MCPServer
 	handlers   []handlers.Handler
+	httpServer *server.StreamableHTTPServer
 }
 
 // NewServer creates a new MCP server instance
@@ -24,6 +25,7 @@ func NewServer(cfg *config.Config, cephClient ceph.Client) (*Server, error) {
 	log.Info().
 		Str("server_name", cfg.Server.Name).
 		Str("server_version", cfg.Server.Version).
+		Str("transport", cfg.MCP.Transport.Type).
 		Msg("Creating MCP server")
 
 	// Create MCP server with tool capabilities
@@ -61,6 +63,11 @@ func NewServer(cfg *config.Config, cephClient ceph.Client) (*Server, error) {
 		}
 	}
 
+	// For HTTP transport, create the HTTP server
+	if cfg.MCP.Transport.Type == "http" {
+		s.httpServer = server.NewStreamableHTTPServer(mcpServer)
+	}
+
 	log.Info().
 		Int("tools_count", len(mcpServer.ListTools())).
 		Msg("MCP server created successfully")
@@ -68,15 +75,53 @@ func NewServer(cfg *config.Config, cephClient ceph.Client) (*Server, error) {
 	return s, nil
 }
 
-// Start starts the MCP server using stdio transport
+// Start starts the MCP server with the configured transport
 func (s *Server) Start(ctx context.Context) error {
-	log.Info().Msg("Starting MCP server with stdio transport")
+	log.Info().
+		Str("transport", s.config.MCP.Transport.Type).
+		Msg("Starting MCP server")
 
 	// Connect to Ceph cluster
 	if err := s.cephClient.Connect(ctx); err != nil {
-		// Log warning but continue - stub client will return mock data
-		log.Warn().Err(err).Msg("Failed to connect to Ceph cluster (using stub)")
+		return fmt.Errorf("connecting to Ceph cluster: %w", err)
 	}
+
+	switch s.config.MCP.Transport.Type {
+	case "stdio":
+		return s.startStdio(ctx)
+	case "http":
+		return s.startHTTP(ctx)
+	default:
+		return fmt.Errorf("unsupported transport type: %s", s.config.MCP.Transport.Type)
+	}
+}
+
+// Shutdown gracefully shuts down the MCP server
+func (s *Server) Shutdown(ctx context.Context) error {
+	log.Info().Msg("Shutting down MCP server")
+
+	// For HTTP transport, explicitly shut down the HTTP server
+	if s.httpServer != nil {
+		log.Info().Msg("Shutting down HTTP server")
+		if err := s.httpServer.Shutdown(ctx); err != nil {
+			log.Error().Err(err).Msg("Error shutting down HTTP server")
+			return err
+		}
+		log.Info().Msg("HTTP server shutdown complete")
+	}
+
+	// Disconnect from Ceph cluster
+	if err := s.cephClient.Disconnect(); err != nil {
+		log.Error().Err(err).Msg("Error disconnecting from Ceph cluster")
+	}
+
+	log.Info().Msg("MCP server shutdown complete")
+	return nil
+}
+
+// startStdio starts the MCP server using stdio transport
+func (s *Server) startStdio(ctx context.Context) error {
+	log.Info().Msg("Starting stdio transport")
 
 	// Use mark3labs/mcp-go's built-in stdio server
 	// This is a blocking call that reads from stdin and writes to stdout
@@ -88,15 +133,33 @@ func (s *Server) Start(ctx context.Context) error {
 	return nil
 }
 
-// Shutdown gracefully shuts down the MCP server
-func (s *Server) Shutdown(ctx context.Context) error {
-	log.Info().Msg("Shutting down MCP server")
+// startHTTP starts the MCP server using HTTP streamable transport
+func (s *Server) startHTTP(ctx context.Context) error {
+	log.Info().
+		Str("host", s.config.MCP.Transport.Host).
+		Int("port", s.config.MCP.Transport.Port).
+		Msg("Starting HTTP streamable transport")
 
-	// Disconnect from Ceph cluster
-	if err := s.cephClient.Disconnect(); err != nil {
-		log.Error().Err(err).Msg("Error disconnecting from Ceph cluster")
+	// Build address
+	addr := fmt.Sprintf("%s:%d", s.config.MCP.Transport.Host, s.config.MCP.Transport.Port)
+
+	// Start HTTP server in goroutine
+	errChan := make(chan error, 1)
+	go func() {
+		log.Info().Str("address", addr).Msg("HTTP server listening")
+		if err := s.httpServer.Start(addr); err != nil {
+			log.Error().Err(err).Msg("HTTP server error")
+			errChan <- err
+		}
+	}()
+
+	// Wait for either context cancellation or server error
+	select {
+	case <-ctx.Done():
+		log.Info().Msg("Context cancelled, shutting down HTTP server")
+		// The SDK's server will handle shutdown internally when context is done
+		return ctx.Err()
+	case err := <-errChan:
+		return err
 	}
-
-	log.Info().Msg("MCP server shutdown complete")
-	return nil
 }

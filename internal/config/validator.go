@@ -39,6 +39,9 @@ func (c *Config) Validate() error {
 	// Validate Ceph configuration
 	errors = append(errors, c.validateCeph()...)
 
+	// Validate MCP configuration
+	errors = append(errors, c.validateMCP()...)
+
 	// Validate Shutdown configuration
 	errors = append(errors, c.validateShutdown()...)
 
@@ -134,6 +137,50 @@ func (c *Config) validateCeph() []ValidationError {
 
 	// Key can be empty (will use Ceph defaults)
 	// DefaultPool can be empty
+
+	return errors
+}
+
+// validateMCP validates MCP configuration
+func (c *Config) validateMCP() []ValidationError {
+	var errors []ValidationError
+
+	// Validate transport type
+	validTypes := map[string]bool{
+		"stdio": true,
+		"http":  true,
+	}
+	if !validTypes[c.MCP.Transport.Type] {
+		errors = append(errors, ValidationError{
+			Field:   "mcp.transport.type",
+			Message: "must be one of: stdio, http",
+		})
+	}
+
+	// Validate HTTP-specific settings
+	if c.MCP.Transport.Type == "http" {
+		if c.MCP.Transport.Port <= 0 || c.MCP.Transport.Port > 65535 {
+			errors = append(errors, ValidationError{
+				Field:   "mcp.transport.port",
+				Message: "port must be between 1 and 65535",
+			})
+		}
+
+		if c.MCP.Transport.Host == "" {
+			errors = append(errors, ValidationError{
+				Field:   "mcp.transport.host",
+				Message: "host is required for HTTP transport",
+			})
+		}
+	}
+
+	// Validate timeout
+	if c.MCP.Transport.Timeout <= 0 {
+		errors = append(errors, ValidationError{
+			Field:   "mcp.transport.timeout",
+			Message: "timeout must be greater than 0",
+		})
+	}
 
 	return errors
 }

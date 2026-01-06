@@ -9,6 +9,7 @@ type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Logging  LoggingConfig  `mapstructure:"logging"`
 	Ceph     CephConfig     `mapstructure:"ceph"`
+	MCP      MCPConfig      `mapstructure:"mcp"`
 	Shutdown ShutdownConfig `mapstructure:"shutdown"`
 }
 
@@ -34,5 +35,23 @@ type CephConfig struct {
 
 // ShutdownConfig contains graceful shutdown settings
 type ShutdownConfig struct {
+	Timeout time.Duration `mapstructure:"timeout"`
+}
+
+// MCPConfig contains MCP server settings
+type MCPConfig struct {
+	// Transport configuration
+	Transport TransportConfig `mapstructure:"transport"`
+}
+
+// TransportConfig defines how MCP communicates
+type TransportConfig struct {
+	Type string `mapstructure:"type"` // "stdio" or "http"
+
+	// HTTP-specific settings
+	Port int    `mapstructure:"port"`
+	Host string `mapstructure:"host"`
+
+	// Connection timeout
 	Timeout time.Duration `mapstructure:"timeout"`
 }
