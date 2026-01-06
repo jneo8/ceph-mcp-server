@@ -132,7 +132,7 @@ func (c *Config) validateCeph() []ValidationError {
 		})
 	}
 
-	// ConfigFile and KeyringPath can be empty (will use Ceph defaults)
+	// Key can be empty (will use Ceph defaults)
 	// DefaultPool can be empty
 
 	return errors

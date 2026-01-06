@@ -27,8 +27,7 @@ type LoggingConfig struct {
 // CephConfig contains Ceph cluster connection settings
 type CephConfig struct {
 	Monitors    []string `mapstructure:"monitors"`
-	ConfigFile  string   `mapstructure:"config_file"`
-	KeyringPath string   `mapstructure:"keyring_path"`
+	Key         string   `mapstructure:"key"`
 	ClientID    string   `mapstructure:"client_id"`
 	DefaultPool string   `mapstructure:"default_pool"`
 }
