@@ -1,0 +1,72 @@
+# Default values for ceph-mcp-server.
+# This is a YAML-formatted file.
+
+# Image configuration
+image:
+  repository: ghcr.io/jneo8/ceph-mcp-server
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Number of replicas
+replicaCount: 1
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 8080
+
+# Resource limits and requests
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+# Health probes
+livenessProbe:
+  tcpSocket:
+    port: 8080
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+readinessProbe:
+  tcpSocket:
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 5
+
+# Ceph configuration
+# These values will be stored in a ConfigMap
+ceph:
+  # Comma-separated list of Ceph monitor addresses (e.g., "mon1:6789,mon2:6789,mon3:6789")
+  monitors: ""
+  # Ceph client ID (usually "admin")
+  clientId: "admin"
+  # Default pool for RBD operations
+  defaultPool: "rbd"
+
+# Secrets configuration
+# For production, create a secret manually and reference it here
+secrets:
+  # If true, use an existing secret
+  useExistingSecret: false
+  # Name of existing secret (must contain 'key' key for Ceph authentication key)
+  existingSecretName: ""
+  # Ceph authentication key (only used if useExistingSecret is false)
+  # WARNING: Not recommended for production
+  # Get this from: sudo ceph auth get client.admin
+  key: ""
+
+# Logging configuration
+logging:
+  # Log level (debug, info, warn, error)
+  level: "info"
+  # Log format (json, text)
+  format: "json"

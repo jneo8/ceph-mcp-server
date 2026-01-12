@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ceph-mcp-server.fullname" . }}
+  labels:
+    {{- include "ceph-mcp-server.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ceph-mcp-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      labels:
+        {{- include "ceph-mcp-server.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+      - name: {{ .Chart.Name }}
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command:
+        - /bin/mcp-server
+        args:
+        - serve
+        - --transport
+        - http
+        - --host
+        - "0.0.0.0"
+        - --port
+        - "8080"
+        env:
+        - name: CEPHMCP_CEPH_MONITORS
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "ceph-mcp-server.fullname" . }}
+              key: CEPHMCP_CEPH_MONITORS
+        - name: CEPHMCP_CEPH_CLIENT_ID
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "ceph-mcp-server.fullname" . }}
+              key: CEPHMCP_CEPH_CLIENT_ID
+        - name: CEPHMCP_CEPH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ceph-mcp-server.secretName" . }}
+              key: key
+        - name: CEPHMCP_CEPH_DEFAULT_POOL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "ceph-mcp-server.fullname" . }}
+              key: CEPHMCP_CEPH_DEFAULT_POOL
+        - name: CEPHMCP_LOGGING_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "ceph-mcp-server.fullname" . }}
+              key: CEPHMCP_LOGGING_LEVEL
+        - name: CEPHMCP_LOGGING_FORMAT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "ceph-mcp-server.fullname" . }}
+              key: CEPHMCP_LOGGING_FORMAT
+        - name: CEPHMCP_TRANSPORT_TYPE
+          value: "http"
+        - name: CEPHMCP_TRANSPORT_HOST
+          value: "0.0.0.0"
+        - name: CEPHMCP_TRANSPORT_PORT
+          value: "8080"
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        livenessProbe:
+          {{- toYaml .Values.livenessProbe | nindent 10 }}
+        readinessProbe:
+          {{- toYaml .Values.readinessProbe | nindent 10 }}
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65532
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

@@ -1,0 +1,19 @@
+apiVersion: v2
+name: ceph-mcp-server
+description: A Helm chart for Ceph MCP Server - Model Context Protocol server for Ceph storage infrastructure
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.23.0-0"
+keywords:
+  - ceph
+  - mcp
+  - model-context-protocol
+  - ai
+  - storage
+home: https://github.com/jneo8/ceph-mcp-server
+sources:
+  - https://github.com/jneo8/ceph-mcp-server
+maintainers:
+  - name: jneo8
+    url: https://github.com/jneo8

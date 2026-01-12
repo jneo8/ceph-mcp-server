@@ -1,0 +1,30 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Your release is named {{ .Release.Name }}.
+
+To learn more about the release, try:
+
+  $ helm status {{ .Release.Name }}
+  $ helm get all {{ .Release.Name }}
+
+The Ceph MCP Server has been deployed.
+
+To access the server:
+
+1. Port-forward to the service:
+
+   kubectl port-forward svc/{{ include "ceph-mcp-server.fullname" . }} 8080:8080
+
+2. Connect your MCP client to:
+
+   http://localhost:8080
+
+Check the status of your pods:
+
+   kubectl get pods -l app.kubernetes.io/name={{ include "ceph-mcp-server.name" . }}
+
+View logs:
+
+   kubectl logs -l app.kubernetes.io/name={{ include "ceph-mcp-server.name" . }} -f
+
+For more information, visit: https://github.com/jneo8/ceph-mcp-server
