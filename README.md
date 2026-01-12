@@ -18,6 +18,10 @@ Current Ceph service support:
 - [x] **RBD (RADOS Block Device)** - Block storage management
   - List RBD images
   - Get image details
+- [x] **OSD Management** - Object Storage Daemon operations
+  - Get OSD tree (hierarchy and status)
+  - Get OSD information
+  - Get placement group (PG) summary
 
 ## Prerequisites
 
@@ -99,6 +103,14 @@ go build -o bin/mcp-server ./cmd/mcp-server
 |------|-------------|-----------|
 | `ceph_list_rbd_images` | List RBD images in a pool | Yes |
 | `ceph_get_rbd_image_info` | Get detailed information about an RBD image | Yes |
+
+### OSD (Object Storage Daemon)
+
+| Tool | Description | Read-Only |
+|------|-------------|-----------|
+| `ceph_get_osd_tree` | Get OSD tree showing CRUSH hierarchy and status | Yes |
+| `ceph_get_osd_info` | Get detailed information about a specific OSD | Yes |
+| `ceph_get_pg_summary` | Get placement group status summary | Yes |
 
 ## Configuration
 

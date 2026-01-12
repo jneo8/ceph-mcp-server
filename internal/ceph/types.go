@@ -50,3 +50,55 @@ type RBDSnapshot struct {
 	Size      uint64 `json:"size"`
 	Protected bool   `json:"protected"`
 }
+
+// OSDInfo represents information about an OSD
+type OSDInfo struct {
+	ID       int     `json:"id"`
+	UUID     string  `json:"uuid"`
+	Up       bool    `json:"up"`
+	In       bool    `json:"in"`
+	Weight   float64 `json:"weight"`
+	PrimaryAffinity float64 `json:"primary_affinity"`
+	State    []string `json:"state"`
+	PublicAddr string `json:"public_addr"`
+	ClusterAddr string `json:"cluster_addr"`
+}
+
+// OSDTreeNode represents a node in the OSD tree (host, rack, root, or OSD)
+type OSDTreeNode struct {
+	ID       int      `json:"id"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"` // root, host, osd, etc.
+	TypeID   int      `json:"type_id"`
+	CrushWeight float64 `json:"crush_weight,omitempty"`
+	Depth    int      `json:"depth"`
+	PoolWeights map[string]float64 `json:"pool_weights,omitempty"`
+	Reweight float64  `json:"reweight,omitempty"`
+	Status   string   `json:"status,omitempty"` // up, down
+	Class    string   `json:"device_class,omitempty"` // hdd, ssd, nvme
+	Children []int    `json:"children,omitempty"`
+}
+
+// OSDTree represents the hierarchical OSD tree structure
+type OSDTree struct {
+	Nodes []OSDTreeNode `json:"nodes"`
+	Stray []OSDTreeNode `json:"stray"`
+}
+
+// PGState represents the state of placement groups
+type PGState struct {
+	StateName string `json:"state_name"`
+	Count     int    `json:"count"`
+}
+
+// PGSummary represents a summary of placement group status
+type PGSummary struct {
+	NumPGs           int       `json:"num_pgs"`
+	NumPools         int       `json:"num_pools"`
+	NumObjects       uint64    `json:"num_objects"`
+	DataBytes        uint64    `json:"data_bytes"`
+	BytesUsed        uint64    `json:"bytes_used"`
+	BytesAvail       uint64    `json:"bytes_avail"`
+	BytesTotal       uint64    `json:"bytes_total"`
+	StatesByName     []PGState `json:"states_by_name"`
+}

@@ -34,6 +34,11 @@ type Client interface {
 	GetRBDImageInfo(ctx context.Context, poolName, imageName string) (*RBDImage, error)
 	CreateRBDImage(ctx context.Context, poolName, imageName string, size uint64) error
 	DeleteRBDImage(ctx context.Context, poolName, imageName string) error
+
+	// OSD operations
+	GetOSDTree(ctx context.Context) (*OSDTree, error)
+	GetOSDInfo(ctx context.Context, osdID int) (*OSDInfo, error)
+	GetPGSummary(ctx context.Context) (*PGSummary, error)
 }
 
 // client is the concrete implementation of the Client interface
@@ -485,4 +490,197 @@ func (c *client) DeleteRBDImage(ctx context.Context, poolName, imageName string)
 		Msg("Deleted RBD image")
 
 	return nil
+}
+
+// GetOSDTree returns the OSD tree showing hierarchy and status
+func (c *client) GetOSDTree(ctx context.Context) (*OSDTree, error) {
+	if c.conn == nil {
+		return nil, fmt.Errorf("not connected to Ceph cluster")
+	}
+
+	// Execute 'osd tree' command
+	cmd := []byte(`{"prefix": "osd tree", "format": "json"}`)
+	buf, _, err := c.conn.MonCommand(cmd)
+	if err != nil {
+		return nil, fmt.Errorf("executing osd tree command: %w", err)
+	}
+
+	// Parse the JSON response
+	var treeData struct {
+		Nodes []struct {
+			ID          int                `json:"id"`
+			Name        string             `json:"name"`
+			Type        string             `json:"type"`
+			TypeID      int                `json:"type_id"`
+			CrushWeight float64            `json:"crush_weight,omitempty"`
+			Depth       int                `json:"depth"`
+			PoolWeights map[string]float64 `json:"pool_weights,omitempty"`
+			Reweight    float64            `json:"reweight,omitempty"`
+			Status      string             `json:"status,omitempty"`
+			DeviceClass string             `json:"device_class,omitempty"`
+			Children    []int              `json:"children,omitempty"`
+		} `json:"nodes"`
+		Stray []struct {
+			ID          int                `json:"id"`
+			Name        string             `json:"name"`
+			Type        string             `json:"type"`
+			TypeID      int                `json:"type_id"`
+			CrushWeight float64            `json:"crush_weight,omitempty"`
+			Depth       int                `json:"depth"`
+			PoolWeights map[string]float64 `json:"pool_weights,omitempty"`
+			Reweight    float64            `json:"reweight,omitempty"`
+			Status      string             `json:"status,omitempty"`
+			DeviceClass string             `json:"device_class,omitempty"`
+			Children    []int              `json:"children,omitempty"`
+		} `json:"stray,omitempty"`
+	}
+
+	if err := json.Unmarshal(buf, &treeData); err != nil {
+		return nil, fmt.Errorf("parsing osd tree response: %w", err)
+	}
+
+	// Convert to our OSDTree type
+	tree := &OSDTree{
+		Nodes: make([]OSDTreeNode, len(treeData.Nodes)),
+		Stray: make([]OSDTreeNode, len(treeData.Stray)),
+	}
+
+	for i, node := range treeData.Nodes {
+		tree.Nodes[i] = OSDTreeNode{
+			ID:          node.ID,
+			Name:        node.Name,
+			Type:        node.Type,
+			TypeID:      node.TypeID,
+			CrushWeight: node.CrushWeight,
+			Depth:       node.Depth,
+			PoolWeights: node.PoolWeights,
+			Reweight:    node.Reweight,
+			Status:      node.Status,
+			Class:       node.DeviceClass,
+			Children:    node.Children,
+		}
+	}
+
+	for i, node := range treeData.Stray {
+		tree.Stray[i] = OSDTreeNode{
+			ID:          node.ID,
+			Name:        node.Name,
+			Type:        node.Type,
+			TypeID:      node.TypeID,
+			CrushWeight: node.CrushWeight,
+			Depth:       node.Depth,
+			PoolWeights: node.PoolWeights,
+			Reweight:    node.Reweight,
+			Status:      node.Status,
+			Class:       node.DeviceClass,
+			Children:    node.Children,
+		}
+	}
+
+	return tree, nil
+}
+
+// GetOSDInfo returns detailed information about a specific OSD
+func (c *client) GetOSDInfo(ctx context.Context, osdID int) (*OSDInfo, error) {
+	if c.conn == nil {
+		return nil, fmt.Errorf("not connected to Ceph cluster")
+	}
+
+	// Execute 'osd dump' command to get OSD details
+	cmd := []byte(`{"prefix": "osd dump", "format": "json"}`)
+	buf, _, err := c.conn.MonCommand(cmd)
+	if err != nil {
+		return nil, fmt.Errorf("executing osd dump command: %w", err)
+	}
+
+	// Parse the JSON response
+	var dumpData struct {
+		OSDs []struct {
+			OSD             int      `json:"osd"`
+			UUID            string   `json:"uuid"`
+			Up              int      `json:"up"`
+			In              int      `json:"in"`
+			Weight          float64  `json:"weight"`
+			PrimaryAffinity float64  `json:"primary_affinity"`
+			State           []string `json:"state"`
+			PublicAddr      string   `json:"public_addr"`
+			ClusterAddr     string   `json:"cluster_addr"`
+		} `json:"osds"`
+	}
+
+	if err := json.Unmarshal(buf, &dumpData); err != nil {
+		return nil, fmt.Errorf("parsing osd dump response: %w", err)
+	}
+
+	// Find the requested OSD
+	for _, osd := range dumpData.OSDs {
+		if osd.OSD == osdID {
+			return &OSDInfo{
+				ID:              osd.OSD,
+				UUID:            osd.UUID,
+				Up:              osd.Up == 1,
+				In:              osd.In == 1,
+				Weight:          osd.Weight,
+				PrimaryAffinity: osd.PrimaryAffinity,
+				State:           osd.State,
+				PublicAddr:      osd.PublicAddr,
+				ClusterAddr:     osd.ClusterAddr,
+			}, nil
+		}
+	}
+
+	return nil, fmt.Errorf("OSD %d not found", osdID)
+}
+
+// GetPGSummary returns a summary of placement group status
+func (c *client) GetPGSummary(ctx context.Context) (*PGSummary, error) {
+	if c.conn == nil {
+		return nil, fmt.Errorf("not connected to Ceph cluster")
+	}
+
+	// Execute 'pg stat' command
+	cmd := []byte(`{"prefix": "pg stat", "format": "json"}`)
+	buf, _, err := c.conn.MonCommand(cmd)
+	if err != nil {
+		return nil, fmt.Errorf("executing pg stat command: %w", err)
+	}
+
+	// Parse the JSON response
+	var pgStatData struct {
+		NumPGs           int    `json:"num_pgs"`
+		NumPools         int    `json:"num_pools"`
+		NumObjects       uint64 `json:"num_objects"`
+		DataBytes        uint64 `json:"data_bytes"`
+		BytesUsed        uint64 `json:"bytes_used"`
+		BytesAvail       uint64 `json:"bytes_avail"`
+		BytesTotal       uint64 `json:"bytes_total"`
+		PGsByState       []struct {
+			StateName string `json:"state_name"`
+			Count     int    `json:"count"`
+		} `json:"pgs_by_state"`
+	}
+
+	if err := json.Unmarshal(buf, &pgStatData); err != nil {
+		return nil, fmt.Errorf("parsing pg stat response: %w", err)
+	}
+
+	// Convert PG states
+	states := make([]PGState, len(pgStatData.PGsByState))
+	for i, state := range pgStatData.PGsByState {
+		states[i] = PGState{
+			StateName: state.StateName,
+			Count:     state.Count,
+		}
+	}
+
+	return &PGSummary{
+		NumPGs:       pgStatData.NumPGs,
+		NumPools:     pgStatData.NumPools,
+		NumObjects:   pgStatData.NumObjects,
+		DataBytes:    pgStatData.DataBytes,
+		BytesUsed:    pgStatData.BytesUsed,
+		BytesAvail:   pgStatData.BytesAvail,
+		BytesTotal:   pgStatData.BytesTotal,
+		StatesByName: states,
+	}, nil
 }

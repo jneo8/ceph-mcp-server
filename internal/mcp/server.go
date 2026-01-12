@@ -39,11 +39,13 @@ func NewServer(cfg *config.Config, cephClient ceph.Client) (*Server, error) {
 	healthHandler := handlers.NewHealthHandler(cephClient)
 	poolsHandler := handlers.NewPoolsHandler(cephClient)
 	rbdHandler := handlers.NewRBDHandler(cephClient)
+	osdHandler := handlers.NewOSDHandler(cephClient)
 
 	handlerList := []handlers.Handler{
 		healthHandler,
 		poolsHandler,
 		rbdHandler,
+		osdHandler,
 	}
 
 	// Create server instance
